@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="banner.gif" alt="stochgame — stochastic games & game theory for AI agents" width="100%">
+  <img src="banner.gif" alt="stochgame" width="100%">
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
 
 # stochgame
 
-Stochastic games and game-theory simulation engine for autonomous AI agents.
+Stochastic games: zero-sum Nash, Shapley values, replicator dynamics, and a reproducible match runner.
 **Single file, one dependency: `numpy`.**
 
 ## Quick start
