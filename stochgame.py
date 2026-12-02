@@ -135,7 +135,10 @@ class StochasticGame:
     """
 
     def __init__(self, P, R, gamma=0.95, start=None, terminal=None, name="game"):
-        self.P, self.R = np.asarray(P, float), np.asarray(R, float)
+        # Own immutable copies: callers mutating their input arrays must not
+        # silently invalidate the transition CDF or reward model.
+        self.P = np.array(P, dtype=float, copy=True)
+        self.R = np.array(R, dtype=float, copy=True)
         if self.R.ndim < 3 or self.P.ndim != self.R.ndim:
             raise ValueError("P and R must have matching dimensions and at least one player")
         self.N = self.R.ndim - 2
@@ -147,17 +150,22 @@ class StochasticGame:
             raise ValueError("inconsistent P / R shapes")
         if not np.isfinite(self.P).all() or (self.P < 0).any():
             raise ValueError("transition probabilities must be finite and non-negative")
-        if not np.allclose(self.P.sum(-1), 1.0):
+        if not np.allclose(self.P.sum(-1), 1.0, rtol=0.0, atol=1e-10):
             raise ValueError("rows of P must sum to 1")
         if not np.isfinite(self.R).all():
             raise ValueError("rewards must be finite")
-        if not np.isfinite(gamma) or not 0.0 <= gamma < 1.0:
-            raise ValueError("gamma must be finite and in [0, 1)")
+        if (
+            not isinstance(gamma, (int, float, np.integer, np.floating))
+            or isinstance(gamma, (bool, np.bool_))
+            or not np.isfinite(gamma)
+            or not 0.0 <= gamma < 1.0
+        ):
+            raise ValueError("gamma must be a finite real number in [0, 1)")
         self.gamma, self.name = float(gamma), name
         if start is None:
             self.start = np.eye(self.S)[0]
         else:
-            self.start = np.asarray(start, float)
+            self.start = np.array(start, dtype=float, copy=True)
             if self.start.shape != (self.S,) or not np.isfinite(self.start).all() or (self.start < 0).any():
                 raise ValueError("start must be a finite non-negative vector with one value per state")
             total = float(self.start.sum())
@@ -167,10 +175,16 @@ class StochasticGame:
         if terminal is None:
             self.terminal = np.zeros(self.S, bool)
         else:
-            self.terminal = np.asarray(terminal, bool)
-            if self.terminal.shape != (self.S,):
-                raise ValueError("terminal must have one flag per state")
+            terminal_values = np.asarray(terminal)
+            if (
+                terminal_values.shape != (self.S,)
+                or not np.isin(terminal_values, (0, 1, False, True)).all()
+            ):
+                raise ValueError("terminal must contain one boolean flag per state")
+            self.terminal = terminal_values.astype(bool, copy=True)
         self._cdf = np.cumsum(self.P, -1)
+        for array in (self.P, self.R, self.start, self.terminal, self._cdf):
+            array.setflags(write=False)
         self.state = 0
 
     def reset(self, rng):
@@ -179,15 +193,25 @@ class StochasticGame:
 
     def step(self, acts, rng):
         """-> (next_state, reward_vector, terminal)"""
-        if len(acts) != self.N:
-            raise ValueError(f"expected {self.N} actions, got {len(acts)}")
-        normalized = []
-        for player, action in enumerate(acts):
-            if not isinstance(action, (int, np.integer)) or not 0 <= int(action) < self.nA[player]:
-                raise ValueError(f"action for player {player} is out of range")
-            normalized.append(int(action))
         if not 0 <= self.state < self.S:
             raise ValueError("current state is out of range")
+        if self.terminal[self.state]:
+            raise ValueError("current state is terminal; call reset before stepping again")
+        try:
+            action_count = len(acts)
+        except TypeError as error:
+            raise ValueError(f"expected {self.N} actions") from error
+        if action_count != self.N:
+            raise ValueError(f"expected {self.N} actions, got {action_count}")
+        normalized = []
+        for player, action in enumerate(acts):
+            if (
+                isinstance(action, (bool, np.bool_))
+                or not isinstance(action, (int, np.integer))
+                or not 0 <= int(action) < self.nA[player]
+            ):
+                raise ValueError(f"action for player {player} is out of range")
+            normalized.append(int(action))
         idx = (self.state, *normalized)
         s2 = min(int(np.searchsorted(self._cdf[idx], rng.random(), side="right")), self.S - 1)
         self.state = s2
