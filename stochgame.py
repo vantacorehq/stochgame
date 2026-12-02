@@ -100,6 +100,12 @@ def nash_equilibria(A, B, tol=1e-7):
     """All Nash equilibria of a (small) bimatrix game by support enumeration
     (non-degenerate games). Returns a list of (x, y)."""
     A, B = np.asarray(A, float), np.asarray(B, float)
+    if A.ndim != 2 or 0 in A.shape or B.shape != A.shape:
+        raise ValueError("A and B must be non-empty payoff matrices with identical shapes")
+    if not np.isfinite(A).all() or not np.isfinite(B).all():
+        raise ValueError("payoff matrices must contain only finite values")
+    if not np.isfinite(tol) or tol <= 0:
+        raise ValueError("tol must be finite and positive")
     m, n = A.shape
     out = []
     for k in range(1, min(m, n) + 1):
@@ -394,7 +400,12 @@ class Result:
 def play(game, agents, episodes=1, horizon=100, seed=0, fresh=True):
     """Run `episodes` episodes of `horizon` steps. Agents learn online.
     fresh=False keeps the agents' learned state (continue training)."""
-    assert len(agents) == game.N
+    if not isinstance(episodes, int) or isinstance(episodes, bool) or episodes < 1:
+        raise ValueError("episodes must be a positive integer")
+    if not isinstance(horizon, int) or isinstance(horizon, bool) or horizon < 1:
+        raise ValueError("horizon must be a positive integer")
+    if len(agents) != game.N:
+        raise ValueError(f"expected {game.N} agents, got {len(agents)}")
     rng = np.random.default_rng(seed)
     if fresh:
         for i, a in enumerate(agents):
@@ -424,7 +435,17 @@ def play(game, agents, episodes=1, horizon=100, seed=0, fresh=True):
 
 def tournament(game, factories, episodes=40, horizon=100, seed=0):
     """Round robin for a symmetric 2-player game. M[i,j] = mean per-step reward of i vs j."""
+    if game.N != 2:
+        raise ValueError("tournament requires a two-player game")
+    if not isinstance(episodes, int) or isinstance(episodes, bool) or episodes < 1:
+        raise ValueError("episodes must be a positive integer")
+    if not isinstance(horizon, int) or isinstance(horizon, bool) or horizon < 1:
+        raise ValueError("horizon must be a positive integer")
     names = list(factories)
+    if not names:
+        raise ValueError("at least one agent factory is required")
+    if any(not callable(factory) for factory in factories.values()):
+        raise TypeError("all agent factories must be callable")
     k = len(names)
     M = np.zeros((k, k))
     for i in range(k):
@@ -435,7 +456,14 @@ def tournament(game, factories, episodes=40, horizon=100, seed=0):
 
 
 def format_matrix(names, M, fmt="{:6.2f}"):
-    w = max(len(n) for n in names)
+    M = np.asarray(M, float)
+    if M.ndim != 2 or M.shape != (len(names), len(names)):
+        raise ValueError("M must be a square matrix matching names")
+    if not names:
+        return "(no agents)"
+    if not np.isfinite(M).all():
+        raise ValueError("M must contain only finite values")
+    w = max(len(str(n)) for n in names)
     lines = [" " * w + " | " + " ".join(f"{n[:6]:>6}" for n in names) + " |  mean"]
     for n, row in zip(names, M):
         lines.append(f"{n:<{w}} | " + " ".join(fmt.format(v) for v in row) + f" | {row.mean():5.2f}")
@@ -446,13 +474,25 @@ def replicator(M, x0, steps=2000, dt=0.02):
     """Replicator dynamics x' = x (Mx - x.Mx) for a symmetric game M, RK4.
     Returns trajectory (steps+1, k)."""
     M = np.asarray(M, float)
+    x = np.asarray(x0, float)
+    if M.ndim != 2 or M.shape[0] == 0 or M.shape[0] != M.shape[1]:
+        raise ValueError("M must be a non-empty square payoff matrix")
+    if x.shape != (M.shape[0],) or not np.isfinite(x).all() or (x < 0).any():
+        raise ValueError("x0 must be a finite non-negative vector matching M")
+    if not np.isfinite(M).all():
+        raise ValueError("M must contain only finite payoffs")
+    if float(x.sum()) <= 0:
+        raise ValueError("x0 must have positive total mass")
+    if not isinstance(steps, int) or isinstance(steps, bool) or steps < 0:
+        raise ValueError("steps must be a non-negative integer")
+    if not np.isfinite(dt) or dt <= 0:
+        raise ValueError("dt must be finite and positive")
+    x = x / x.sum()
 
     def f(x):
         u = M @ x
         return x * (u - x @ u)
 
-    x = np.asarray(x0, float)
-    x = x / x.sum()
     tr = np.empty((steps + 1, len(x)))
     tr[0] = x
     for t in range(steps):
