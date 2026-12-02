@@ -36,6 +36,10 @@ def solve_zero_sum(M):
     (row player maximises). Exact, via a tableau simplex with Bland's rule.
     Returns (value, x_row, y_col)."""
     M = np.asarray(M, float)
+    if M.ndim != 2 or 0 in M.shape:
+        raise ValueError("M must be a non-empty 2D payoff matrix")
+    if not np.isfinite(M).all():
+        raise ValueError("M must contain only finite payoffs")
     m, n = M.shape
     shift = M.min() - 1.0
     A = M - shift  # all entries >= 1  ->  value > 0
@@ -126,16 +130,40 @@ class StochasticGame:
 
     def __init__(self, P, R, gamma=0.95, start=None, terminal=None, name="game"):
         self.P, self.R = np.asarray(P, float), np.asarray(R, float)
+        if self.R.ndim < 3 or self.P.ndim != self.R.ndim:
+            raise ValueError("P and R must have matching dimensions and at least one player")
         self.N = self.R.ndim - 2
-        self.S = self.P.shape[0]
+        self.S = self.P.shape[0] if self.P.ndim else 0
         self.nA = tuple(self.P.shape[1:1 + self.N])
+        if self.S == 0 or any(size == 0 for size in self.nA):
+            raise ValueError("state and action dimensions must be non-empty")
         if self.P.shape != (self.S, *self.nA, self.S) or self.R.shape != (self.S, *self.nA, self.N):
             raise ValueError("inconsistent P / R shapes")
+        if not np.isfinite(self.P).all() or (self.P < 0).any():
+            raise ValueError("transition probabilities must be finite and non-negative")
         if not np.allclose(self.P.sum(-1), 1.0):
             raise ValueError("rows of P must sum to 1")
-        self.gamma, self.name = gamma, name
-        self.start = np.eye(self.S)[0] if start is None else np.asarray(start, float) / np.sum(start)
-        self.terminal = np.zeros(self.S, bool) if terminal is None else np.asarray(terminal, bool)
+        if not np.isfinite(self.R).all():
+            raise ValueError("rewards must be finite")
+        if not np.isfinite(gamma) or not 0.0 <= gamma < 1.0:
+            raise ValueError("gamma must be finite and in [0, 1)")
+        self.gamma, self.name = float(gamma), name
+        if start is None:
+            self.start = np.eye(self.S)[0]
+        else:
+            self.start = np.asarray(start, float)
+            if self.start.shape != (self.S,) or not np.isfinite(self.start).all() or (self.start < 0).any():
+                raise ValueError("start must be a finite non-negative vector with one value per state")
+            total = float(self.start.sum())
+            if total <= 0:
+                raise ValueError("start distribution must have positive mass")
+            self.start = self.start / total
+        if terminal is None:
+            self.terminal = np.zeros(self.S, bool)
+        else:
+            self.terminal = np.asarray(terminal, bool)
+            if self.terminal.shape != (self.S,):
+                raise ValueError("terminal must have one flag per state")
         self._cdf = np.cumsum(self.P, -1)
         self.state = 0
 
@@ -145,7 +173,16 @@ class StochasticGame:
 
     def step(self, acts, rng):
         """-> (next_state, reward_vector, terminal)"""
-        idx = (self.state, *acts)
+        if len(acts) != self.N:
+            raise ValueError(f"expected {self.N} actions, got {len(acts)}")
+        normalized = []
+        for player, action in enumerate(acts):
+            if not isinstance(action, (int, np.integer)) or not 0 <= int(action) < self.nA[player]:
+                raise ValueError(f"action for player {player} is out of range")
+            normalized.append(int(action))
+        if not 0 <= self.state < self.S:
+            raise ValueError("current state is out of range")
+        idx = (self.state, *normalized)
         s2 = min(int(np.searchsorted(self._cdf[idx], rng.random(), side="right")), self.S - 1)
         self.state = s2
         return s2, self.R[idx], bool(self.terminal[s2])
@@ -163,7 +200,10 @@ class StochasticGame:
 def shapley(game, tol=1e-9, max_iter=5000):
     """Value iteration for zero-sum stochastic games (Shapley 1953).
     Returns (V[s], policies[s]=(x,y)), V is the value for player 0."""
-    assert game.N == 2
+    if game.N != 2:
+        raise ValueError("Shapley iteration requires exactly two players")
+    if not np.allclose(game.R[..., 1], -game.R[..., 0]):
+        raise ValueError("Shapley iteration requires a zero-sum game")
     V = np.zeros(game.S)
     for _ in range(max_iter):
         newV = np.zeros(game.S)
