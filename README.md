@@ -9,10 +9,6 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT"></a>
 </p>
 
-<p align="center">
-  <b>English</b> · <a href="README.ru.md">Русский</a>
-</p>
-
 # stochgame
 
 Stochastic games: zero-sum Nash, Shapley values, replicator dynamics, and a reproducible match runner.
@@ -21,96 +17,105 @@ Stochastic games: zero-sum Nash, Shapley values, replicator dynamics, and a repr
 ## Quick start
 
 ```bash
-pip install numpy
+python -m venv .venv
+# Linux / macOS
+source .venv/bin/activate
+# Windows PowerShell
+# .venv\Scripts\Activate.ps1
+
+python -m pip install --upgrade pip
+python -m pip install numpy
 git clone https://github.com/vantacorehq/stochgame.git
 cd stochgame
-python stochgame.py selftest   # 8 sanity checks
-python stochgame.py demo       # guided tour of everything (~20 s)
+python stochgame.py selftest
+python stochgame.py demo
 ```
 
-Or just copy `stochgame.py` into your project. Nothing else is needed.
+Or install NumPy in an existing environment and copy `stochgame.py` into your project.
 
 ## What's inside
 
-| Block            | Contents                                                                                                             |
-|------------------|----------------------------------------------------------------------------------------------------------------------|
-| Solvers          | exact LP for zero-sum games (simplex), all Nash equilibria of a bimatrix game (support enumeration), `nash_gap`      |
-| `StochasticGame` | N players, S states, `P[s,a0..aN,s']`, `R[s,a0..aN,i]`, terminal states                                             |
-| Planning         | Shapley value iteration (`shapley`) for 2-player zero-sum games                                                      |
-| Agents           | `RandomAgent`, `Always`, `QLearner`, `MinimaxQ`, `RegretMatcher`, `TitForTat`, `GrimTrigger`, `Pavlov`              |
-| Simulation       | `play`, `tournament` (round robin), `replicator` (RK4)                                                               |
-| Games            | prisoner's dilemma, stag hunt, chicken, rock-paper-scissors, matching pennies, repeated games with memory, `commons` (tragedy of the commons), `random_game` |
+| Block | Contents |
+|---|---|
+| Solvers | Exact LP for zero-sum games, support enumeration for bimatrix Nash equilibria, `nash_gap` |
+| `StochasticGame` | N players, S states, transition and reward tensors, terminal states |
+| Planning | Shapley value iteration for two-player zero-sum stochastic games |
+| Agents | Random, Q-learning, Minimax-Q, regret matching, Tit-for-Tat, Grim Trigger, Pavlov |
+| Simulation | `play`, round-robin `tournament`, replicator dynamics |
+| Games | Prisoner's dilemma, stag hunt, chicken, rock-paper-scissors, matching pennies, commons, random games |
 
 ## Examples
 
-### Two Q-learners in the tragedy of the commons
+### Two Q-learners
 
 ```python
 import stochgame as sg
 
-g = sg.commons()                                   # stochastic game with a shared resource
+game = sg.commons()
 agents = [sg.QLearner(), sg.QLearner()]
-res = sg.play(g, agents, episodes=300, horizon=50)
-print(res.returns[-30:].mean(0), res.freq[-30:, :, 0].mean())   # returns, share of the "conserve" action
+result = sg.play(game, agents, episodes=300, horizon=50, seed=42)
+print(result.returns[-30:].mean(axis=0))
 ```
 
-### Tournament in the repeated prisoner's dilemma
+### Tournament
 
 ```python
-names, M = sg.tournament(
+names, matrix = sg.tournament(
     sg.prisoners_dilemma(),
     {"TFT": sg.TitForTat, "ALLD": lambda: sg.Always(1), "Pavlov": sg.Pavlov},
 )
-print(sg.format_matrix(names, M))
+print(sg.format_matrix(names, matrix))
 ```
 
-### Exact solution of a zero-sum stochastic game
+### Solve a zero-sum stochastic game
 
 ```python
-V, policies = sg.shapley(sg.random_game(4, 3, 3, seed=7))
+values, policies = sg.shapley(sg.random_game(4, 3, 3, seed=7))
 ```
 
-### Nash equilibria of a bimatrix game
+### Enumerate bimatrix Nash equilibria
 
 ```python
-for x, y in sg.nash_equilibria(sg.CHICKEN, sg.CHICKEN.T):
-    print(x.round(2), y.round(2))
+for row, column in sg.nash_equilibria(sg.CHICKEN, sg.CHICKEN.T):
+    print(row.round(2), column.round(2))
 ```
 
-### Write your own agent
+### Write a custom agent
 
-Subclass `Agent`, implement `act(s)` and, optionally, `observe(s, acts, r, s2, done)`:
+Subclass `Agent`, implement `act(state)`, and optionally implement `observe(state, actions, reward, next_state, done)`.
 
 ```python
 class Sulky(sg.Agent):
-    """Cooperates until the opponent defects twice in a row."""
     name = "Sulky"
 
-    def reset(self): self.bad = 0
-    def new_episode(self): self.bad = 0
-    def act(self, s): return 1 if self.bad >= 2 else 0
-    def observe(self, s, acts, r, s2, done):
-        self.bad = self.bad + 1 if acts[1 - self.me] == 1 else 0
+    def reset(self):
+        self.bad = 0
 
-names, M = sg.tournament(sg.prisoners_dilemma(), {"TFT": sg.TitForTat, "Sulky": Sulky})
-```
+    def new_episode(self):
+        self.bad = 0
 
-To define your own game, pass the tensors `P` and `R` to `StochasticGame`.
+    def act(self, state):
+        return 1 if self.bad >= 2 else 0
 
-## Repository layout
-
-```
-stochgame.py          # the whole engine (single file)
-banner.gif            # README banner
-tests/                # pytest suite
-.github/workflows/    # CI
+    def observe(self, state, actions, reward, next_state, done):
+        self.bad = self.bad + 1 if actions[1 - self.me] == 1 else 0
 ```
 
 ## Development
 
 ```bash
-pip install numpy pytest
-pytest -q
+python -m pip install numpy pytest
+python -m pytest -q
+python stochgame.py selftest
+```
+
+## Repository layout
+
+```
+stochgame.py          # engine
+test_stochgame.py     # automated tests
+banner.gif            # README banner
+.github/workflows/    # CI
 ```
 
 ## References
