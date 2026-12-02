@@ -455,6 +455,9 @@ def play(game, agents, episodes=1, horizon=100, seed=0, fresh=True):
         s = game.reset(rng)
         for a in agents:
             a.new_episode()
+        if game.terminal[s]:
+            step_counts[ep] = 0
+            continue
         steps = 0
         for _ in range(horizon):
             acts = tuple(a.act(s) for a in agents)
