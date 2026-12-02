@@ -104,8 +104,13 @@ def nash_equilibria(A, B, tol=1e-7):
         raise ValueError("A and B must be non-empty payoff matrices with identical shapes")
     if not np.isfinite(A).all() or not np.isfinite(B).all():
         raise ValueError("payoff matrices must contain only finite values")
-    if not np.isfinite(tol) or tol <= 0:
-        raise ValueError("tol must be finite and positive")
+    if (
+        not isinstance(tol, (int, float, np.integer, np.floating))
+        or isinstance(tol, (bool, np.bool_))
+        or not np.isfinite(tol)
+        or tol <= 0
+    ):
+        raise ValueError("tol must be a finite positive real number")
     m, n = A.shape
     out = []
     for k in range(1, min(m, n) + 1):
@@ -234,8 +239,16 @@ def shapley(game, tol=1e-9, max_iter=5000):
         raise ValueError("Shapley iteration requires exactly two players")
     if not np.allclose(game.R[..., 1], -game.R[..., 0]):
         raise ValueError("Shapley iteration requires a zero-sum game")
-    if not np.isfinite(tol) or tol <= 0 or max_iter <= 0:
-        raise ValueError("tol and max_iter must be positive")
+    if (
+        not isinstance(tol, (int, float, np.integer, np.floating))
+        or isinstance(tol, (bool, np.bool_))
+        or not np.isfinite(tol)
+        or tol <= 0
+        or not isinstance(max_iter, (int, np.integer))
+        or isinstance(max_iter, (bool, np.bool_))
+        or max_iter < 1
+    ):
+        raise ValueError("tol must be finite and positive; max_iter must be a positive integer")
     V = np.zeros(game.S)
     converged = False
     for _ in range(max_iter):
@@ -419,6 +432,7 @@ class Pavlov(_Reactive):
 class Result:
     returns: np.ndarray  # (episodes, N) undiscounted return per episode
     freq: np.ndarray     # (episodes, N, maxA) action frequencies per episode
+    steps: np.ndarray | None = None  # (episodes,) actual steps completed per episode
 
 
 def play(game, agents, episodes=1, horizon=100, seed=0, fresh=True):
@@ -436,6 +450,7 @@ def play(game, agents, episodes=1, horizon=100, seed=0, fresh=True):
             a.bind(game, i, np.random.default_rng(rng.integers(2**32)))
     ret = np.zeros((episodes, game.N))
     freq = np.zeros((episodes, game.N, max(game.nA)))
+    step_counts = np.zeros(episodes, dtype=np.int64)
     for ep in range(episodes):
         s = game.reset(rng)
         for a in agents:
@@ -454,7 +469,8 @@ def play(game, agents, episodes=1, horizon=100, seed=0, fresh=True):
             if done:
                 break
         freq[ep] /= max(steps, 1)
-    return Result(ret, freq)
+        step_counts[ep] = steps
+    return Result(ret, freq, step_counts)
 
 
 def tournament(game, factories, episodes=40, horizon=100, seed=0):
@@ -475,7 +491,11 @@ def tournament(game, factories, episodes=40, horizon=100, seed=0):
     for i in range(k):
         for j in range(k):
             res = play(game, [factories[names[i]](), factories[names[j]]()], episodes, horizon, seed + i * k + j)
-            M[i, j] = res.returns[:, 0].mean() / horizon
+            if res.steps is None:
+                M[i, j] = res.returns[:, 0].mean() / horizon
+            else:
+                per_step = res.returns[:, 0] / np.maximum(res.steps, 1)
+                M[i, j] = per_step.mean()
     return names, M
 
 
@@ -509,8 +529,13 @@ def replicator(M, x0, steps=2000, dt=0.02):
         raise ValueError("x0 must have positive total mass")
     if not isinstance(steps, int) or isinstance(steps, bool) or steps < 0:
         raise ValueError("steps must be a non-negative integer")
-    if not np.isfinite(dt) or dt <= 0:
-        raise ValueError("dt must be finite and positive")
+    if (
+        not isinstance(dt, (int, float, np.integer, np.floating))
+        or isinstance(dt, (bool, np.bool_))
+        or not np.isfinite(dt)
+        or dt <= 0
+    ):
+        raise ValueError("dt must be a finite positive real number")
     x = x / x.sum()
 
     def f(x):
