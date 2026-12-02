@@ -155,8 +155,8 @@ class StochasticGame:
             if self.start.shape != (self.S,) or not np.isfinite(self.start).all() or (self.start < 0).any():
                 raise ValueError("start must be a finite non-negative vector with one value per state")
             total = float(self.start.sum())
-            if total <= 0:
-                raise ValueError("start distribution must have positive mass")
+            if not np.isfinite(total) or total <= 0:
+                raise ValueError("start distribution must have finite positive mass")
             self.start = self.start / total
         if terminal is None:
             self.terminal = np.zeros(self.S, bool)
@@ -185,7 +185,7 @@ class StochasticGame:
         idx = (self.state, *normalized)
         s2 = min(int(np.searchsorted(self._cdf[idx], rng.random(), side="right")), self.S - 1)
         self.state = s2
-        return s2, self.R[idx], bool(self.terminal[s2])
+        return s2, self.R[idx].copy(), bool(self.terminal[s2])
 
     def stage(self, s):
         """Stage-game payoff matrices (A, B) of a 2-player game in state s."""
@@ -204,7 +204,10 @@ def shapley(game, tol=1e-9, max_iter=5000):
         raise ValueError("Shapley iteration requires exactly two players")
     if not np.allclose(game.R[..., 1], -game.R[..., 0]):
         raise ValueError("Shapley iteration requires a zero-sum game")
+    if not np.isfinite(tol) or tol <= 0 or max_iter <= 0:
+        raise ValueError("tol and max_iter must be positive")
     V = np.zeros(game.S)
+    converged = False
     for _ in range(max_iter):
         newV = np.zeros(game.S)
         for s in range(game.S):
@@ -213,7 +216,10 @@ def shapley(game, tol=1e-9, max_iter=5000):
         done = np.abs(newV - V).max() < tol
         V = newV
         if done:
+            converged = True
             break
+    if not converged:
+        raise RuntimeError("Shapley value iteration did not converge within max_iter")
     pol = [solve_zero_sum(game.R[s, :, :, 0] + game.gamma * game.P[s] @ V)[1:] for s in range(game.S)]
     return V, pol
 
