@@ -90,6 +90,33 @@ def test_stochastic_game_validates_start_gamma_terminal_and_actions():
         game.step((-1, 0), np.random.default_rng(0))
     with pytest.raises(ValueError):
         game.step((0,), np.random.default_rng(0))
+    with pytest.raises(ValueError):
+        game.step((True, 0), np.random.default_rng(0))
+    with pytest.raises(ValueError):
+        sg.StochasticGame(P, R, gamma=True)
+    with pytest.raises(ValueError):
+        sg.StochasticGame(P, R, terminal=[2])
+    with pytest.raises(ValueError):
+        sg.StochasticGame(P * 1.000001, R)
+
+    terminal_game = sg.StochasticGame(P, R, terminal=[True])
+    with pytest.raises(ValueError):
+        terminal_game.step((0, 0), np.random.default_rng(0))
+
+
+
+def test_stochastic_game_owns_immutable_model_arrays():
+    P = np.ones((1, 2, 2, 1))
+    R = np.zeros((1, 2, 2, 2))
+    game = sg.StochasticGame(P, R)
+    P[0, 0, 0, 0] = 0.0
+    R[0, 0, 0, 0] = 99.0
+    assert game.P[0, 0, 0, 0] == 1.0
+    assert game.R[0, 0, 0, 0] == 0.0
+    with pytest.raises(ValueError):
+        game.P[0, 0, 0, 0] = 0.5
+    with pytest.raises(ValueError):
+        game.start[0] = 0.0
 
 
 def test_shapley_rejects_non_zero_sum_rewards():
