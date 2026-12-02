@@ -59,3 +59,42 @@ def test_custom_agent_in_tournament():
     assert names == ["TFT", "Sulky"]
     assert M.shape == (2, 2)
     assert M[0, 0] == pytest.approx(3.0)  # TFT vs TFT: full cooperation
+
+
+def test_solver_rejects_empty_and_non_finite_payoff_matrices():
+    with pytest.raises(ValueError):
+        sg.solve_zero_sum(np.empty((0, 2)))
+    with pytest.raises(ValueError):
+        sg.solve_zero_sum(np.array([[np.nan]]))
+
+
+def test_stochastic_game_rejects_negative_transition_probabilities():
+    P = np.full((2, 2, 2, 2), 0.5)
+    P[0, 0, 0] = [-0.1, 1.1]
+    R = np.zeros((2, 2, 2, 2))
+    with pytest.raises(ValueError):
+        sg.StochasticGame(P, R)
+
+
+def test_stochastic_game_validates_start_gamma_terminal_and_actions():
+    P = np.ones((1, 2, 2, 1))
+    R = np.zeros((1, 2, 2, 2))
+    with pytest.raises(ValueError):
+        sg.StochasticGame(P, R, start=[0.0])
+    with pytest.raises(ValueError):
+        sg.StochasticGame(P, R, gamma=1.0)
+    with pytest.raises(ValueError):
+        sg.StochasticGame(P, R, terminal=[False, True])
+    game = sg.StochasticGame(P, R)
+    with pytest.raises(ValueError):
+        game.step((-1, 0), np.random.default_rng(0))
+    with pytest.raises(ValueError):
+        game.step((0,), np.random.default_rng(0))
+
+
+def test_shapley_rejects_non_zero_sum_rewards():
+    P = np.ones((1, 2, 2, 1))
+    R = np.ones((1, 2, 2, 2))
+    game = sg.StochasticGame(P, R)
+    with pytest.raises(ValueError):
+        sg.shapley(game)
