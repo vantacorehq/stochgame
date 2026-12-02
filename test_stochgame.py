@@ -116,8 +116,12 @@ def test_tournament_rejects_invalid_inputs():
         sg.tournament(game, {})
     with pytest.raises(ValueError):
         sg.tournament(game, {"agent": sg.RandomAgent}, horizon=0)
+    three_player = sg.StochasticGame(
+        np.ones((1, 2, 2, 2, 1)),
+        np.zeros((1, 2, 2, 2, 3)),
+    )
     with pytest.raises(ValueError):
-        sg.tournament(sg.commons(), {"agent": sg.RandomAgent})
+        sg.tournament(three_player, {"agent": sg.RandomAgent})
 
 
 def test_replicator_rejects_invalid_initial_population_and_parameters():
