@@ -137,6 +137,15 @@ def test_play_rejects_invalid_run_dimensions(kwargs):
         sg.play(sg.matrix_game(sg.PENNIES), [sg.RandomAgent(), sg.RandomAgent()], **kwargs)
 
 
+def test_play_handles_episodes_that_start_in_terminal_states():
+    P = np.ones((1, 1, 1, 1))
+    R = np.zeros((1, 1, 1, 2))
+    game = sg.StochasticGame(P, R, terminal=[True])
+    result = sg.play(game, [sg.Always(0), sg.Always(0)], episodes=3, horizon=5)
+    assert result.steps.tolist() == [0, 0, 0]
+    assert np.all(result.returns == 0.0)
+
+
 def test_tournament_uses_actual_steps_when_games_terminate_early():
     P = np.zeros((2, 1, 1, 2))
     P[0, 0, 0, 1] = 1.0
