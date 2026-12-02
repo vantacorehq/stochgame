@@ -137,6 +137,23 @@ def test_play_rejects_invalid_run_dimensions(kwargs):
         sg.play(sg.matrix_game(sg.PENNIES), [sg.RandomAgent(), sg.RandomAgent()], **kwargs)
 
 
+def test_tournament_uses_actual_steps_when_games_terminate_early():
+    P = np.zeros((2, 1, 1, 2))
+    P[0, 0, 0, 1] = 1.0
+    P[1, 0, 0, 1] = 1.0
+    R = np.zeros((2, 1, 1, 2))
+    R[0, 0, 0, 0] = 10.0
+    game = sg.StochasticGame(P, R, start=[1.0, 0.0], terminal=[False, True])
+    names, matrix = sg.tournament(
+        game,
+        {"Always": lambda: sg.Always(0)},
+        episodes=2,
+        horizon=10,
+    )
+    assert names == ["Always"]
+    assert matrix[0, 0] == pytest.approx(10.0)
+
+
 def test_tournament_rejects_invalid_inputs():
     game = sg.prisoners_dilemma()
     with pytest.raises(ValueError):
