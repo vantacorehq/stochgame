@@ -98,3 +98,46 @@ def test_shapley_rejects_non_zero_sum_rewards():
     game = sg.StochasticGame(P, R)
     with pytest.raises(ValueError):
         sg.shapley(game)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"episodes": 0},
+    {"horizon": 0},
+    {"episodes": True},
+])
+def test_play_rejects_invalid_run_dimensions(kwargs):
+    with pytest.raises(ValueError):
+        sg.play(sg.matrix_game(sg.PENNIES), [sg.RandomAgent(), sg.RandomAgent()], **kwargs)
+
+
+def test_tournament_rejects_invalid_inputs():
+    game = sg.prisoners_dilemma()
+    with pytest.raises(ValueError):
+        sg.tournament(game, {})
+    with pytest.raises(ValueError):
+        sg.tournament(game, {"agent": sg.RandomAgent}, horizon=0)
+    with pytest.raises(ValueError):
+        sg.tournament(sg.commons(), {"agent": sg.RandomAgent})
+
+
+def test_replicator_rejects_invalid_initial_population_and_parameters():
+    with pytest.raises(ValueError):
+        sg.replicator(sg.PD, [0.0, 0.0])
+    with pytest.raises(ValueError):
+        sg.replicator(sg.PD, [1.0, 0.0], dt=float("nan"))
+    with pytest.raises(ValueError):
+        sg.replicator(sg.PD, [1.0, 0.0], steps=-1)
+    assert sg.replicator(sg.PD, [1.0, 0.0], steps=0).shape == (1, 2)
+
+
+def test_nash_solver_rejects_malformed_payoff_matrices():
+    with pytest.raises(ValueError):
+        sg.nash_equilibria(np.ones((2, 2)), np.ones((3, 2)))
+    with pytest.raises(ValueError):
+        sg.nash_equilibria(np.array([[np.nan]]), np.zeros((1, 1)))
+
+
+def test_format_matrix_handles_empty_and_rejects_shape_mismatch():
+    assert sg.format_matrix([], np.empty((0, 0))) == "(no agents)"
+    with pytest.raises(ValueError):
+        sg.format_matrix(["A", "B"], np.zeros((1, 1)))
