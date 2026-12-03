@@ -610,7 +610,17 @@ def commons(levels=6, p_grow=0.5, p_revive=0.1, gamma=0.95):
     Action 0 = harvest 1 (conserve), 1 = harvest 2 (greedy). Harvest is capped by the
     stock and split proportionally. Remaining stock regrows by +1 or +2 (p_grow);
     a collapsed stock (0) revives to 1 only with p_revive."""
-    L = levels
+    if not isinstance(levels, (int, np.integer)) or isinstance(levels, (bool, np.bool_)) or levels < 1:
+        raise ValueError("levels must be a positive integer")
+    for name, probability in (("p_grow", p_grow), ("p_revive", p_revive)):
+        if (
+            not isinstance(probability, (int, float, np.integer, np.floating))
+            or isinstance(probability, (bool, np.bool_))
+            or not np.isfinite(probability)
+            or not 0.0 <= probability <= 1.0
+        ):
+            raise ValueError(f"{name} must be a finite probability in [0, 1]")
+    L = int(levels)
     P = np.zeros((L, 2, 2, L))
     R = np.zeros((L, 2, 2, 2))
     take = (1, 2)
