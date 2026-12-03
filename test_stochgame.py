@@ -198,3 +198,29 @@ def test_format_matrix_handles_empty_and_rejects_shape_mismatch():
     assert sg.format_matrix([], np.empty((0, 0))) == "(no agents)"
     with pytest.raises(ValueError):
         sg.format_matrix(["A", "B"], np.zeros((1, 1)))
+
+
+@pytest.mark.parametrize("levels", [0, -1, True, 1.5])
+def test_commons_rejects_invalid_level_counts(levels):
+    with pytest.raises(ValueError):
+        sg.commons(levels=levels)
+
+
+@pytest.mark.parametrize("name,value", [
+    ("p_grow", -0.1),
+    ("p_grow", 1.1),
+    ("p_grow", float("nan")),
+    ("p_revive", -0.1),
+    ("p_revive", 1.1),
+    ("p_revive", float("inf")),
+    ("p_revive", True),
+])
+def test_commons_rejects_invalid_transition_probabilities(name, value):
+    with pytest.raises(ValueError):
+        sg.commons(**{name: value})
+
+
+def test_commons_accepts_single_level_and_probability_boundaries():
+    game = sg.commons(levels=1, p_grow=0.0, p_revive=1.0)
+    assert game.S == 1
+    assert np.allclose(game.P.sum(-1), 1.0)
